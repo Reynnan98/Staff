@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Filtro de Logs Errados</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 10px; }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      margin-bottom: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      border: none;
+      resize: vertical;
+    }
+    input[type="text"], input[type="file"] {
+      padding: 8px;
+      border-radius: 6px;
+      border: none;
+      margin-bottom: 10px;
+      display: block;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+      background: #2563eb;
+      color: white;
+    }
+    .panel {
+      background: #020617;
+      padding: 15px;
+      border-radius: 12px;
+      margin-bottom: 15px;
+    }
+    .counter {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🔍 Filtro de Logs Errados</h1>
+
+  <div class="panel">
+    <h3>Upload de arquivo (.txt / .log)</h3>
+    <input type="file" id="fileInput" accept=".txt,.log" />
+    <textarea id="rawLogs" placeholder="Cole aqui todos os logs..."></textarea>
+  </div>
+
+  <div class="panel">
+    <h3>Filtro</h3>
+    <input id="passportId" type="text" placeholder="ID do passaporte (opcional)" />
+    <div class="counter" id="counter">Total de logs errados: 0</div>
+  </div>
+
+  <div class="panel">
+    <h3>Logs errados</h3>
+    <textarea id="filteredLogs" readonly></textarea>
+    <button id="copyBtn">📋 Copiar logs errados</button>
+  </div>
+
+  <script>
+    const wrongTypes = ["Desconhecido", "HPN", "HP", "P", "PN", "PRACA", "B"];
+
+    const rawLogsEl = document.getElementById("rawLogs");
+    const passportEl = document.getElementById("passportId");
+    const filteredLogsEl = document.getElementById("filteredLogs");
+    const counterEl = document.getElementById("counter");
+    const fileInputEl = document.getElementById("fileInput");
+    const copyBtn = document.getElementById("copyBtn");
+
+    rawLogsEl.addEventListener("input", filterLogs);
+    passportEl.addEventListener("input", filterLogs);
+
+    fileInputEl.addEventListener("change", () => {
+      const file = fileInputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        rawLogsEl.value = reader.result;
+        filterLogs();
+      };
+      reader.readAsText(file);
+    });
+
+    copyBtn.addEventListener("click", () => {
+      filteredLogsEl.select();
+      document.execCommand("copy");
+      alert("Logs errados copiados com sucesso!");
+    });
+
+    function filterLogs() {
+      const lines = rawLogsEl.value.split('\n');
+      const passport = passportEl.value.trim();
+      const blocks = [];
+      let current = [];
+
+      lines.forEach(line => {
+        if (line.trim() === '') {
+          if (current.length) {
+            blocks.push(current);
+            current = [];
+          }
+        } else {
+          current.push(line);
+        }
+      });
+      if (current.length) blocks.push(current);
+
+      const formatted = [];
+
+      blocks.forEach(block => {
+        const text = block.join(' ');
+        const isWrong = wrongTypes.some(t => text.includes(t)) || text.includes('Deu god');
+        if (!isWrong) return;
+        if (passport && !text.includes(passport)) return;
+
+        const pass = (text.match(/Passaporte:\s*(.*?)(Local:|Deu|$)/i) || ['',''])[1].trim();
+        const evento = (text.match(/Deu.*?(?=Local:|Mundo:|\[Data\]|$)/i) || [''])[0].trim();
+        const local = (text.match(/Local:\s*(.*?)(Cds:|Mundo:|\[Data\]|$)/i) || ['',''])[1].trim();
+        const cds = (text.match(/Cds:\s*(vec3\([^)]*\))/i) || ['',''])[1];
+        const mundo = (text.match(/Mundo:\s*(.*?)(\[Data\]|$)/i) || ['',''])[1].trim();
+        const dataHora = (text.match(/\[Data\]:.*$/i) || [''])[0];
+
+        formatted.push([
+          `Passaporte: ${pass}`,
+          evento,
+          local ? `Local: ${local}` : '',
+          cds ? `Cds: ${cds}` : '',
+          mundo ? `Mundo: ${mundo}` : '',
+          dataHora
+        ].filter(Boolean).join('\n'));
+      });
+
+      filteredLogsEl.value = formatted.join('\n\n');
+      counterEl.textContent = `Total de logs errados: ${formatted.length}`;
+    }
+  </script>
+
+</body>
+</html>
